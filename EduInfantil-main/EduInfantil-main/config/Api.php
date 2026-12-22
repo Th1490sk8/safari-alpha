@@ -98,6 +98,11 @@ try {
         case 'login':
             $id = (int)($input['explorer_id'] ?? 0);
             if (!$id) throw new InvalidArgumentException('explorer_id obrigatório');
+            $senha = $input['senha'] ?? [];
+            if (!is_array($senha) || !validarSenha($id, $senha)['ok']) {
+                echo json_encode(['ok' => false]);
+                break;
+            }
             echo json_encode(registrarLogin($id));
             break;
 
@@ -219,7 +224,9 @@ function getExploradores(): array {
     $rows = $stmt->fetchAll();
 
     foreach ($rows as &$row) {
-        $row['senha'] = json_decode($row['senha_json'], true);
+        // A senha nunca sai do servidor. A página só precisa saber se ela existe.
+        $senha = json_decode($row['senha_json'], true);
+        $row['tem_senha'] = is_array($senha) && count($senha) === 3;
         unset($row['senha_json']);
     }
     unset($row);
@@ -228,8 +235,8 @@ function getExploradores(): array {
 }
 
 /**
- * Verifica a senha de um explorador
- * (chamado internamente pelo action=login)
+ * Registra o login de um explorador
+ * (chamado pelo action=login, depois de validarSenha)
  */
 function registrarLogin(int $id): array {
     $db   = getDB();
