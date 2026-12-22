@@ -61,9 +61,6 @@
   </div>
 
   <script>
-    // ===== CONFIGURAÇÃO =====
-    const ADMIN_PASSWORD = 'admin123'; // ALTERE AQUI SE DESEJAR
-
     // ===== ELEMENTOS =====
     const loginScreen = document.getElementById('loginScreen');
     const adminPanel  = document.getElementById('adminPanel');
@@ -71,18 +68,37 @@
     const msgEl       = document.getElementById('msg');
 
     // ===== AUTENTICAÇÃO =====
-    function loginAdmin() {
-      const pass = document.getElementById('adminPassword').value;
-      if (pass === ADMIN_PASSWORD) {
+    // A senha é conferida no servidor (config/Api.php), nunca aqui na página
+    async function loginAdmin() {
+      const erro = document.getElementById('loginError');
+      try {
+        const res = await fetch('/view/api.php', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({
+            action: 'admin_login',
+            senha: document.getElementById('adminPassword').value
+          })
+        });
+        const data = await res.json();
+        if (!data.ok) {
+          erro.textContent = data.erro || 'Senha incorreta!';
+          return;
+        }
         loginScreen.classList.add('hidden');
         adminPanel.classList.remove('hidden');
         carregarLista();
-      } else {
-        document.getElementById('loginError').textContent = 'Senha incorreta!';
+      } catch (e) {
+        erro.textContent = 'Erro de conexão.';
       }
     }
 
     function logoutAdmin() {
+      fetch('/view/api.php', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ action: 'admin_logout' })
+      }).catch(() => {});
       adminPanel.classList.add('hidden');
       loginScreen.classList.remove('hidden');
       document.getElementById('adminPassword').value = '';

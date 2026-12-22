@@ -43,6 +43,30 @@ function getDB(): PDO {
 }
 
 /* ====================================================
+   ADMINISTRAÇÃO
+==================================================== */
+// O hash da senha fica em config/admin.local.php, que não vai para o GitHub.
+// Veja o modelo em config/admin.local.example.php.
+function getHashAdmin(): string {
+    $arquivo = __DIR__ . '/admin.local.php';
+    return is_file($arquivo) ? (string)(require $arquivo) : '';
+}
+
+function iniciarSessao(): void {
+    session_set_cookie_params(['httponly' => true, 'samesite' => 'Strict']);
+    session_start();
+}
+
+function exigirAdmin(): void {
+    iniciarSessao();
+    if (empty($_SESSION['admin'])) {
+        http_response_code(401);
+        echo json_encode(['erro' => 'Acesso restrito ao administrador']);
+        exit;
+    }
+}
+
+/* ====================================================
    ROTEADOR
 ==================================================== */
 $method = $_SERVER['REQUEST_METHOD'];
@@ -106,8 +130,31 @@ try {
             echo json_encode(getRanking());
             break;
 
+        // ---------- POST: Entrar na administração ----------
+        case 'admin_login':
+            iniciarSessao();
+            $hash = getHashAdmin();
+            if ($hash === '' || !password_verify((string)($input['senha'] ?? ''), $hash)) {
+                http_response_code(401);
+                echo json_encode(['erro' => 'Senha incorreta!']);
+                break;
+            }
+            session_regenerate_id(true);
+            $_SESSION['admin'] = true;
+            echo json_encode(['ok' => true]);
+            break;
+
+        // ---------- POST: Sair da administração ----------
+        case 'admin_logout':
+            iniciarSessao();
+            $_SESSION = [];
+            session_destroy();
+            echo json_encode(['ok' => true]);
+            break;
+
         // ---------- POST: Deletar explorador ----------
 case 'deletar_explorador':
+    exigirAdmin();
     $id = (int)($input['explorer_id'] ?? 0);
     if (!$id) throw new InvalidArgumentException('explorer_id obrigatório');
     $db = getDB();
@@ -120,6 +167,7 @@ case 'deletar_explorador':
 
 // ---------- POST: Editar explorador ----------
 case 'editar_explorador':
+    exigirAdmin();
     $id    = (int)($input['explorer_id'] ?? 0);
     $nome  = trim($input['nome']  ?? '');
     $emoji = trim($input['emoji'] ?? '');
@@ -133,6 +181,7 @@ case 'editar_explorador':
 
 // ---------- POST: Resetar progresso ----------
 case 'resetar_progresso':
+    exigirAdmin();
     $id = (int)($input['explorer_id'] ?? 0);
     if (!$id) throw new InvalidArgumentException('explorer_id obrigatório');
     $db = getDB();
