@@ -67,6 +67,26 @@ function exigirAdmin(): void {
 }
 
 /* ====================================================
+   SESSÃO DO EXPLORADOR
+==================================================== */
+// Guarda no servidor qual criança entrou com a senha dos bichinhos.
+function entrarComoExplorador(int $id): void {
+    iniciarSessao();
+    session_regenerate_id(true);
+    $_SESSION['explorador_id'] = $id;
+}
+
+// Cada criança só vê e salva o próprio progresso.
+function exigirExplorador(int $id): void {
+    iniciarSessao();
+    if (($_SESSION['explorador_id'] ?? null) !== $id) {
+        http_response_code(401);
+        echo json_encode(['erro' => 'Entre com a senha dos bichinhos']);
+        exit;
+    }
+}
+
+/* ====================================================
    ROTEADOR
 ==================================================== */
 $method = $_SERVER['REQUEST_METHOD'];
@@ -91,6 +111,7 @@ try {
         case 'progresso':
             $id = (int)($_GET['explorer_id'] ?? 0);
             if (!$id) throw new InvalidArgumentException('explorer_id obrigatório');
+            exigirExplorador($id);
             echo json_encode(getProgresso($id));
             break;
 
@@ -103,7 +124,16 @@ try {
                 echo json_encode(['ok' => false]);
                 break;
             }
-            echo json_encode(registrarLogin($id));
+            $login = registrarLogin($id);
+            entrarComoExplorador($id);
+            echo json_encode($login);
+            break;
+
+        // ---------- POST: Sair ---------------------------------
+        case 'logout':
+            iniciarSessao();
+            unset($_SESSION['explorador_id']);
+            echo json_encode(['ok' => true]);
             break;
 
         // ---------- POST: Salvar resultado de fase -----------
@@ -116,6 +146,7 @@ try {
             if (!$id || !$section || !$level) {
                 throw new InvalidArgumentException('Parâmetros inválidos');
             }
+            exigirExplorador($id);
             echo json_encode(salvarProgresso($id, $section, $level, $stars));
             break;
 
@@ -127,7 +158,9 @@ try {
             if (!$nome || count($senha) !== 3) {
                 throw new InvalidArgumentException('nome e senha (3 bichinhos) obrigatórios');
             }
-            echo json_encode(criarExplorador($nome, $emoji, $senha));
+            $novo = criarExplorador($nome, $emoji, $senha);
+            entrarComoExplorador($novo['id']);   // quem acabou de se cadastrar já entra no mapa
+            echo json_encode($novo);
             break;
 
         // ---------- GET: Ranking geral -----------------------

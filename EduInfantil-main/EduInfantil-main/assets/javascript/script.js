@@ -76,6 +76,14 @@ window.App = (() => {
       sessionStorage.removeItem('registrationPending');
       sessionStorage.removeItem('pendingExplorer');
       
+      // Encerra a entrada no servidor, mesmo com a página mudando
+      fetch('/view/api.php', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'logout' }),
+        keepalive: true,
+      }).catch(() => {});
+
       // Redireciona para a tela de login dos pais
       window.location.href = 'index.html';
     }
@@ -398,6 +406,11 @@ window.App = (() => {
       }
     }
   
+    // O servidor não reconhece mais a entrada desta criança (por exemplo, depois de muito tempo parada)
+    function pedirSenhaDeNovo() {
+      mostrarAvisoTopo('🔐', 'Digite sua senha dos bichinhos para continuar!', () => goTo('senha'));
+    }
+
     async function salvarProgresso(explorerId, section, level, estrelas) {
       console.log('Salvando progresso:', { explorerId, section, level, estrelas });
       try {
@@ -412,6 +425,10 @@ window.App = (() => {
             estrelas,
           }),
         });
+        if (response.status === 401) {
+          pedirSenhaDeNovo();
+          return;
+        }
         const data = await response.json();
         console.log('Resposta da API (salvarProgresso):', data);
         if (data.moedas_total !== undefined && state.currentExplorer) {
@@ -657,8 +674,15 @@ window.App = (() => {
           state.currentExplorer = explorers.find(e => e.id == explorerId);
 
           fetch(`/view/api.php?action=progresso&explorer_id=${explorerId}`)
-            .then(res => res.json())
+            .then(res => {
+              if (res.status === 401) {
+                goTo('senha');
+                return null;
+              }
+              return res.json();
+            })
             .then(data => {
+              if (!data) return;
               console.log('Dados do progresso:', data);
               if (data && data.moedas !== undefined && state.currentExplorer) {
                 state.currentExplorer.moedas = data.moedas;
