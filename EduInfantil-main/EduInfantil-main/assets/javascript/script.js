@@ -6,7 +6,6 @@ window.App = (() => {
       lang: 'br',
       currentExplorer: null,
       senhaSequencia: [],
-      senhaCorreta: null,
     };
   
     /* ---- Dados dos exploradores ---- */
@@ -102,7 +101,6 @@ window.App = (() => {
   
     function selectExplorer(exp) {
       state.currentExplorer = exp;
-      state.senhaCorreta    = exp.senha;
       state.senhaSequencia  = [];
       
       sessionStorage.setItem('explorerAtivo', exp.id);
@@ -240,11 +238,11 @@ window.App = (() => {
         return;
       }
 
-      const correta  = state.senhaCorreta;
-      const ok = correta.every((e, i) => e === escolhida[i]);
+      const resultado = await entrarComSenha(state.currentExplorer.id, escolhida);
 
-      if (ok) {
-        salvarLogin(state.currentExplorer.id);
+      if (!resultado) {
+        openModal('📡', 'Sem conexão', 'Não foi possível conferir a senha. Tente novamente.', () => renderSenha(), 'Tentar Novamente');
+      } else if (resultado.ok) {
         openModal('🎉', `Bem-vindo, ${state.currentExplorer.nome}!`, 'Senha correta! Vamos explorar o mapa?', () => goTo('mapa'), 'Vamos lá!');
       } else {
         openModal('❌', 'Ah não...', 'A senha dos bichinhos está diferente. Que tal tentar de novo?', () => renderSenha(), 'Tentar Novamente');
@@ -348,20 +346,19 @@ window.App = (() => {
     /* ====================================================
        COMUNICAÇÃO COM PHP (API)
     ==================================================== */
-    async function salvarLogin(explorerId) {
+    // A senha é conferida no servidor. Devolve null se não houver conexão.
+    async function entrarComSenha(explorerId, senha) {
       try {
         const res = await fetch('/view/api.php', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'login', explorer_id: explorerId }),
+          body: JSON.stringify({ action: 'login', explorer_id: explorerId, senha }),
         });
-        const data = await res.json();
-        if (data.moedas !== undefined && state.currentExplorer) {
-          state.currentExplorer.moedas = data.moedas;
-          document.getElementById('topbar-coins').textContent = data.moedas;
-        }
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return await res.json();
       } catch (err) {
-        console.warn('API indisponível (modo offline):', err.message);
+        console.warn('Não foi possível conferir a senha:', err.message);
+        return null;
       }
     }
 
@@ -637,7 +634,7 @@ window.App = (() => {
           const explorerId = sessionStorage.getItem('explorerAtivo');
           if (explorerId) {
             state.currentExplorer = explorers.find(e => e.id == explorerId);
-            if (!state.currentExplorer || !Array.isArray(state.currentExplorer.senha) || state.currentExplorer.senha.length !== 3) {
+            if (!state.currentExplorer || !state.currentExplorer.tem_senha) {
               openModal(
                 '🔐',
                 'Senha não cadastrada',
@@ -647,7 +644,6 @@ window.App = (() => {
               );
               return;
             }
-            state.senhaCorreta = state.currentExplorer.senha;
             renderSenha();
           } else {
             goTo('exploradores'); 
